@@ -2,9 +2,9 @@
 Contributors: matthewneilcowan
 Tags: gutenberg, blocks, search, admin, content
 Requires at least: 5.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.1.4
+Stable tag: 1.1.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -86,6 +86,10 @@ Select the Patterns tab to find where reusable blocks/patterns are used.
 2. Search results table with sortable columns and export csv button
 
 == Changelog ==
+
+= 1.1.5 =
+* The Tools page no longer causes a "jQuery.trim is deprecated" warning in the browser console. WordPress 7.2 shows this warning to prepare for jQuery 4, which removes `jQuery.trim`.
+* Tested up to WordPress 7.2.
 
 = 1.1.4 =
 * The Tools page now shows one search form at a time. Select the Blocks, Patterns, or Shortcodes tab to show its form. The Blocks tab is selected when the page opens. To move between tabs with the keyboard, use the Left and Right arrow keys. Switching tabs does not start a search and does not clear the results.
