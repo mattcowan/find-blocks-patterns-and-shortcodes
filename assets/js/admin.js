@@ -194,7 +194,7 @@
         // reader's landmark list. The role is only meaningful once the
         // container actually holds results, so it is applied here instead.
         function syncResultsRegion($container) {
-            if ($.trim($container.text()).length) {
+            if ($container.text().trim().length) {
                 $container.attr({
                     'role': 'region',
                     'aria-label': $container.data('region-label') || ''
