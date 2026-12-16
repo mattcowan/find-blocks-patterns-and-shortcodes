@@ -206,21 +206,38 @@ function fbps_cleanup_user_transients( $user_id ) {
 }
 
 /**
- * Get client IP address securely.
+ * Get the client IP address for the rate limit and the security log.
+ *
+ * Reads REMOTE_ADDR by default. A site behind a reverse proxy (Cloudflare,
+ * a load balancer) names the $_SERVER key that its proxy fills with the
+ * fbps_client_ip_header filter, for example 'HTTP_CF_CONNECTING_IP' or
+ * 'HTTP_X_FORWARDED_FOR'. When that key holds a comma-separated list, the
+ * right-most entry is used: it is the one the nearest proxy added. When the
+ * named key is missing or holds no valid address, REMOTE_ADDR is used.
+ *
+ * @return string A valid IP address, or '0.0.0.0' when none is found.
  */
 function fbps_get_client_ip() {
-    $ip_keys = [ 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' ];
-    foreach ( $ip_keys as $key ) {
-        if ( ! empty( $_SERVER[ $key ] ) ) {
-            $ip = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
-            // Handle comma-separated IPs (proxies)
-            if ( strpos( $ip, ',' ) !== false ) {
-                $ip = trim( explode( ',', $ip )[0] );
-            }
-            // Validate IP
-            if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-                return $ip;
-            }
+    /**
+     * Filters the $_SERVER key that holds the client IP address.
+     *
+     * @param string $header The $_SERVER key. Default 'REMOTE_ADDR'.
+     */
+    $header = apply_filters( 'fbps_client_ip_header', 'REMOTE_ADDR' );
+    if ( ! is_string( $header ) || '' === $header ) {
+        $header = 'REMOTE_ADDR';
+    }
+
+    $keys = array_unique( [ $header, 'REMOTE_ADDR' ] );
+    foreach ( $keys as $key ) {
+        if ( empty( $_SERVER[ $key ] ) ) {
+            continue;
+        }
+        $value = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+        $parts = array_map( 'trim', explode( ',', $value ) );
+        $ip    = end( $parts );
+        if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+            return $ip;
         }
     }
     return '0.0.0.0';
