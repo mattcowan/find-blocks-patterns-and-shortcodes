@@ -4,7 +4,7 @@ Tags: gutenberg, blocks, search, admin, content
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.1.5
+Stable tag: 1.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -86,6 +86,9 @@ Select the Patterns tab to find where reusable blocks/patterns are used.
 2. Search results table with sortable columns and export csv button
 
 == Changelog ==
+
+= 1.1.6 =
+* The CSV export now adds the `'` prefix also to cells that start with white space before `=`, `+`, `-`, `@`, `|` or `%`, and to cells that start with a tab or a line break.
 
 = 1.1.5 =
 * The Tools page no longer causes a "jQuery.trim is deprecated" warning in the browser console. WordPress 7.2 shows this warning to prepare for jQuery 4, which removes `jQuery.trim`.

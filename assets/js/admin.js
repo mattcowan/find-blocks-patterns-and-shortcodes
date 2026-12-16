@@ -211,8 +211,9 @@
             value = String(value);
             // Escape double quotes for CSV format
             value = value.replace(/"/g, '""');
-            // Prevent formula injection by prefixing dangerous characters with single quote
-            if (/^[=+\-@|%]/.test(value)) {
+            // Prevent formula injection by prefixing dangerous characters with single quote.
+            // Also catch white space before one of them, and a leading tab or line break.
+            if (/^\s*[=+\-@|%]/.test(value) || /^[\t\r\n]/.test(value)) {
                 value = "'" + value;
             }
             return value;
