@@ -4,7 +4,7 @@ Tags: gutenberg, blocks, search, admin, content
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.1.5
+Stable tag: 1.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -86,6 +86,9 @@ Select the Patterns tab to find where reusable blocks/patterns are used.
 2. Search results table with sortable columns and export csv button
 
 == Changelog ==
+
+= 1.1.6 =
+* The rate limit and the log now use the `REMOTE_ADDR` address by default. On a site behind a proxy such as Cloudflare, set the new `fbps_client_ip_header` filter to the server variable that holds the visitor's address, for example `HTTP_CF_CONNECTING_IP`.
 
 = 1.1.5 =
 * The Tools page no longer causes a "jQuery.trim is deprecated" warning in the browser console. WordPress 7.2 shows this warning to prepare for jQuery 4, which removes `jQuery.trim`.
@@ -184,6 +187,7 @@ View security logs:
 * `fbps_query_limit` - Adjust search limit (default: 500, max: 1000)
 * `fbps_enable_security_logging` - Toggle security logging (default: true)
 * `fbps_allow_editor_access` - Allow Editor role access (default: false)
+* `fbps_client_ip_header` - The `$_SERVER` variable that holds the visitor's IP address (default: `REMOTE_ADDR`)
 
 = Actions =
 

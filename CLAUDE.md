@@ -75,6 +75,7 @@ Each search type follows the same pattern: validate input → check rate limit �
 - `fbps_query_limit` — Max posts to search (default: 500, max: 1000)
 - `fbps_allow_editor_access` — Grant Editor role access (default: false)
 - `fbps_enable_security_logging` — Toggle audit logging (default: true)
+- `fbps_client_ip_header` — `$_SERVER` key read for the client IP in the rate limit and the log (default: `REMOTE_ADDR`; right-most entry of a comma-separated list)
 
 ### Caching
 Results are cached as WordPress transients with 5-minute TTL. Cache keys are hashed from search parameters. The `wp fbps clear-cache` CLI command purges all plugin transients.
