@@ -41,7 +41,8 @@ jobs:
       - name: Check that the Stable tag is released
         id: stable
         run: |
-          tag=$(sed -n 's/^[Ss]table [Tt]ag:[[:space:]]*//p' readme.txt | tr -d '\r[:space:]')
+          # First "Stable tag:" line in any case, as the wp.org parser reads it.
+          tag=$(awk 'tolower($0) ~ /^stable tag:/ { sub(/^[^:]*:/, ""); print; exit }' readme.txt | tr -d '\r[:space:]')
           if [ -z "$tag" ]; then
             echo "::error::readme.txt has no Stable tag line."
             exit 1
