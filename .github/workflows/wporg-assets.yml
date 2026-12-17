@@ -13,7 +13,9 @@
 # A feature PR bumps the Stable tag and adds a changelog line for a version
 # that is not released yet; without this check, merging it published that
 # readme to wp.org trunk before the release existed. The release deploy
-# workflow syncs the readme when the version ships.
+# workflow syncs the readme when the version ships. The check gates the whole
+# sync, so an asset-only push or a manual run in that window is skipped too;
+# the release deploy syncs .wordpress-org/ assets as well.
 name: WP.org Readme/Assets Sync
 
 on:
@@ -28,15 +30,18 @@ jobs:
   sync:
     name: Sync readme and assets to wp.org
     runs-on: ubuntu-latest
+    env:
+      # Read by the Stable tag check and by the 10up action.
+      SLUG: find-blocks-patterns-shortcodes
     steps:
       - uses: actions/checkout@v4
       # 200: the tag is released, so sync. 404: not released yet, so skip
       # with a notice. Anything else fails the job, so an SVN outage does not
-      # look like a skip.
+      # look like a skip. curl retries timeouts and 5xx, never a 404.
       - name: Check that the Stable tag is released
         id: stable
         run: |
-          tag=$(sed -n 's/^Stable tag:[[:space:]]*//p' readme.txt | tr -d '\r[:space:]')
+          tag=$(sed -n 's/^[Ss]table [Tt]ag:[[:space:]]*//p' readme.txt | tr -d '\r[:space:]')
           if [ -z "$tag" ]; then
             echo "::error::readme.txt has no Stable tag line."
             exit 1
@@ -45,7 +50,7 @@ jobs:
             echo "released=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          code=$(curl -s -o /dev/null -w '%{http_code}' "https://plugins.svn.wordpress.org/find-blocks-patterns-shortcodes/tags/${tag}/")
+          code=$(curl -s -o /dev/null --max-time 20 --retry 3 --retry-delay 2 -w '%{http_code}' "https://plugins.svn.wordpress.org/${SLUG}/tags/${tag}/")
           case "$code" in
             200)
               echo "released=true" >> "$GITHUB_OUTPUT" ;;
@@ -61,7 +66,6 @@ jobs:
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
-          SLUG: find-blocks-patterns-shortcodes
           # Commit ONLY readme.txt + .wordpress-org assets, ignoring every
           # other difference between the repo and SVN trunk. Without this the
           # action can abort ("Other files have been modified; changes not
