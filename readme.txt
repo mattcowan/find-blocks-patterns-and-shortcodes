@@ -89,6 +89,7 @@ Select the Patterns tab to find where reusable blocks/patterns are used.
 
 = 1.1.6 =
 * The rate limit and the log now use the `REMOTE_ADDR` address by default. On a site behind a proxy such as Cloudflare, set the new `fbps_client_ip_header` filter to the server variable that holds the visitor's address, for example `HTTP_CF_CONNECTING_IP`.
+* A search from the Tools page now uses only the post types that the form offers. `wp fbps search` does not change.
 
 = 1.1.5 =
 * The Tools page no longer causes a "jQuery.trim is deprecated" warning in the browser console. WordPress 7.2 shows this warning to prepare for jQuery 4, which removes `jQuery.trim`.
