@@ -105,8 +105,14 @@ jobs:
           # a review the default. Not the `prompt` input: on a comment event
           # that switches the action to agent mode, which drops the action's
           # own comment, the one the review is posted in.
+          #
+          # The repo is public, and so is the review comment. Hardening work
+          # lands with plain PR text, and a review that explains the risk it
+          # closes undoes that. The rest of the prompt keeps reviews to behavior
+          # and correctness. A security problem found in a PR is reported by
+          # file only, so the owner can follow it up in private.
           claude_args: >-
             --disallowedTools
             "Bash(git commit:*),Bash(git push:*),Bash(*scripts/git-push.sh*),Bash(git rm:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
             --append-system-prompt
-            "If the comment that mentions @claude asks for nothing after @claude, review this pull request and post the review in your comment."
+            "If the comment that mentions @claude asks for nothing after @claude, review this pull request and post the review in your comment. This repository and your comment are public: describe what the code does and whether it is correct, but do not explain how a change affects security. Do not name an attack, a bypass, an exploit, a vulnerability class or a security guideline, and do not say what an attacker could do before or after the change. If you find a security problem, write only that a file needs a private security check, name the file, and give no other detail."
