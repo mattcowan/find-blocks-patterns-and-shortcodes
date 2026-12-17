@@ -88,6 +88,8 @@ Select the Patterns tab to find where reusable blocks/patterns are used.
 == Changelog ==
 
 = 1.1.6 =
+* The rate limit and the log now use the `REMOTE_ADDR` address by default. On a site behind a proxy such as Cloudflare, set the new `fbps_client_ip_header` filter to the server variable that holds the visitor's address, for example `HTTP_CF_CONNECTING_IP`.
+* A search from the Tools page now uses only the post types that the form offers. `wp fbps search` does not change.
 * The CSV export now adds the `'` prefix also to cells that start with white space before `=`, `+`, `-`, `@`, `|` or `%`, and to cells that start with a tab or a line break.
 
 = 1.1.5 =
@@ -187,6 +189,7 @@ View security logs:
 * `fbps_query_limit` - Adjust search limit (default: 500, max: 1000)
 * `fbps_enable_security_logging` - Toggle security logging (default: true)
 * `fbps_allow_editor_access` - Allow Editor role access (default: false)
+* `fbps_client_ip_header` - The `$_SERVER` variable that holds the visitor's IP address (default: `REMOTE_ADDR`)
 
 = Actions =
 

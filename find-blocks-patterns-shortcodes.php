@@ -206,21 +206,38 @@ function fbps_cleanup_user_transients( $user_id ) {
 }
 
 /**
- * Get client IP address securely.
+ * Get the client IP address for the rate limit and the security log.
+ *
+ * Reads REMOTE_ADDR by default. A site behind a reverse proxy (Cloudflare,
+ * a load balancer) names the $_SERVER key that its proxy fills with the
+ * fbps_client_ip_header filter, for example 'HTTP_CF_CONNECTING_IP' or
+ * 'HTTP_X_FORWARDED_FOR'. When that key holds a comma-separated list, the
+ * right-most entry is used: it is the one the nearest proxy added. When the
+ * named key is missing or holds no valid address, REMOTE_ADDR is used.
+ *
+ * @return string A valid IP address, or '0.0.0.0' when none is found.
  */
 function fbps_get_client_ip() {
-    $ip_keys = [ 'HTTP_CF_CONNECTING_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' ];
-    foreach ( $ip_keys as $key ) {
-        if ( ! empty( $_SERVER[ $key ] ) ) {
-            $ip = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
-            // Handle comma-separated IPs (proxies)
-            if ( strpos( $ip, ',' ) !== false ) {
-                $ip = trim( explode( ',', $ip )[0] );
-            }
-            // Validate IP
-            if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-                return $ip;
-            }
+    /**
+     * Filters the $_SERVER key that holds the client IP address.
+     *
+     * @param string $header The $_SERVER key. Default 'REMOTE_ADDR'.
+     */
+    $header = apply_filters( 'fbps_client_ip_header', 'REMOTE_ADDR' );
+    if ( ! is_string( $header ) || '' === $header ) {
+        $header = 'REMOTE_ADDR';
+    }
+
+    $keys = array_unique( [ $header, 'REMOTE_ADDR' ] );
+    foreach ( $keys as $key ) {
+        if ( empty( $_SERVER[ $key ] ) ) {
+            continue;
+        }
+        $value = sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) );
+        $parts = array_map( 'trim', explode( ',', $value ) );
+        $ip    = end( $parts );
+        if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+            return $ip;
         }
     }
     return '0.0.0.0';
@@ -1478,6 +1495,32 @@ function fbps_get_posts_with_attribute( $class_name = '', $anchor_name = '', $bl
 }
 
 /**
+ * Keep only the requested post types that the search form offers.
+ *
+ * The form lists the public post types, so the AJAX handlers search only
+ * those. WP-CLI does not use this: `wp fbps search --post-type` still takes
+ * any post type.
+ *
+ * @param mixed $requested Post type names from the request.
+ * @return string[]|WP_Error The allowed names; an empty array when none were
+ *                           requested, so the search helpers use their
+ *                           default; or WP_Error when every name was refused.
+ */
+function fbps_filter_requested_post_types( $requested ) {
+    $requested = array_filter( array_map( 'sanitize_key', (array) $requested ) );
+    if ( empty( $requested ) ) {
+        return [];
+    }
+
+    $allowed = array_values( array_intersect( $requested, get_post_types( [ 'public' => true ] ) ) );
+    if ( empty( $allowed ) ) {
+        return new WP_Error( 'invalid_post_type', __( 'Select at least one post type from the list.', 'find-blocks-patterns-shortcodes' ) );
+    }
+
+    return $allowed;
+}
+
+/**
  * AJAX handler for searching block usage.
  */
 add_action( 'wp_ajax_fbps_search_block', 'fbps_ajax_search_block' );
@@ -1495,12 +1538,16 @@ function fbps_ajax_search_block() {
         $block = isset( $_POST['block_name'] ) ? sanitize_text_field( wp_unslash( $_POST['block_name'] ) ) : '';
         $class_name = isset( $_POST['class_name'] ) ? sanitize_text_field( wp_unslash( $_POST['class_name'] ) ) : '';
         $anchor_name = isset( $_POST['anchor_name'] ) ? sanitize_text_field( wp_unslash( $_POST['anchor_name'] ) ) : '';
-        $post_types = isset( $_POST['post_types'] ) ? array_map( 'sanitize_key', (array) $_POST['post_types'] ) : [];
+        $post_types = fbps_filter_requested_post_types( isset( $_POST['post_types'] ) ? wp_unslash( (array) $_POST['post_types'] ) : [] );
 
         // Rate limiting with IP tracking
         $rate_check = fbps_check_rate_limit();
         if ( is_wp_error( $rate_check ) ) {
             throw new Exception( 'rate_limit' );
+        }
+
+        if ( is_wp_error( $post_types ) ) {
+            throw new Exception( 'invalid_post_type' );
         }
 
         $has_attribute_search = ! empty( $class_name ) || ! empty( $anchor_name );
@@ -1565,6 +1612,10 @@ function fbps_ajax_search_block() {
         $results = [];
 
         foreach ( $search_result['posts'] as $post ) {
+            if ( ! current_user_can( 'read_post', $post->ID ) ) {
+                continue;
+            }
+
             // Get the post date (use modified if available, otherwise published)
             $post_date = ! empty( $post->post_modified ) ? $post->post_modified : $post->post_date;
 
@@ -1629,6 +1680,7 @@ function fbps_ajax_search_block() {
             'invalid_input'  => __( 'Invalid block name format. Use: namespace/block-name', 'find-blocks-patterns-shortcodes' ),
             'invalid_class'  => __( 'Invalid CSS class format. Use only letters, numbers, hyphens, and underscores.', 'find-blocks-patterns-shortcodes' ),
             'invalid_anchor' => __( 'Invalid anchor format. Use only letters, numbers, hyphens, and underscores.', 'find-blocks-patterns-shortcodes' ),
+            'invalid_post_type' => __( 'Select at least one post type from the list.', 'find-blocks-patterns-shortcodes' ),
         ];
 
         $message = isset( $error_messages[ $e->getMessage() ] ) ? $error_messages[ $e->getMessage() ] : __( 'An error occurred', 'find-blocks-patterns-shortcodes' );
@@ -1652,12 +1704,16 @@ function fbps_ajax_search_pattern() {
         // Proper input handling with wp_unslash()
         $batch_offset = isset( $_POST['batch_offset'] ) ? absint( $_POST['batch_offset'] ) : 0;
         $pattern_id = isset( $_POST['pattern_id'] ) ? absint( $_POST['pattern_id'] ) : 0;
-        $post_types = isset( $_POST['post_types'] ) ? array_map( 'sanitize_key', (array) $_POST['post_types'] ) : [];
+        $post_types = fbps_filter_requested_post_types( isset( $_POST['post_types'] ) ? wp_unslash( (array) $_POST['post_types'] ) : [] );
 
         // Rate limiting with IP tracking
         $rate_check = fbps_check_rate_limit();
         if ( is_wp_error( $rate_check ) ) {
             throw new Exception( 'rate_limit' );
+        }
+
+        if ( is_wp_error( $post_types ) ) {
+            throw new Exception( 'invalid_post_type' );
         }
 
         if ( empty( $pattern_id ) ) {
@@ -1687,6 +1743,10 @@ function fbps_ajax_search_pattern() {
         $results = [];
 
         foreach ( $search_result['posts'] as $post ) {
+            if ( ! current_user_can( 'read_post', $post->ID ) ) {
+                continue;
+            }
+
             // Get the post date (use modified if available, otherwise published)
             $post_date = ! empty( $post->post_modified ) ? $post->post_modified : $post->post_date;
 
@@ -1744,6 +1804,7 @@ function fbps_ajax_search_pattern() {
             'timeout'       => __( 'The search timed out before it could examine any posts. Try fewer post types.', 'find-blocks-patterns-shortcodes' ),
             'empty_input'     => __( 'Pattern ID is required', 'find-blocks-patterns-shortcodes' ),
             'invalid_pattern' => __( 'Invalid pattern ID', 'find-blocks-patterns-shortcodes' ),
+            'invalid_post_type' => __( 'Select at least one post type from the list.', 'find-blocks-patterns-shortcodes' ),
         ];
 
         $message = isset( $error_messages[ $e->getMessage() ] ) ? $error_messages[ $e->getMessage() ] : __( 'An error occurred', 'find-blocks-patterns-shortcodes' );
@@ -1767,12 +1828,16 @@ function fbps_ajax_search_shortcode() {
 		// Proper input handling with wp_unslash()
 		$batch_offset = isset( $_POST['batch_offset'] ) ? absint( $_POST['batch_offset'] ) : 0;
 		$shortcode_name = isset( $_POST['shortcode_name'] ) ? sanitize_text_field( wp_unslash( $_POST['shortcode_name'] ) ) : '';
-		$post_types = isset( $_POST['post_types'] ) ? array_map( 'sanitize_key', (array) $_POST['post_types'] ) : [];
+		$post_types = fbps_filter_requested_post_types( isset( $_POST['post_types'] ) ? wp_unslash( (array) $_POST['post_types'] ) : [] );
 
 		// Rate limiting with IP tracking
 		$rate_check = fbps_check_rate_limit();
 		if ( is_wp_error( $rate_check ) ) {
 			throw new Exception( 'rate_limit' );
+		}
+
+		if ( is_wp_error( $post_types ) ) {
+			throw new Exception( 'invalid_post_type' );
 		}
 
 		if ( empty( $shortcode_name ) ) {
@@ -1813,6 +1878,10 @@ function fbps_ajax_search_shortcode() {
 		$results = [];
 
 		foreach ( $search_result['posts'] as $post ) {
+			if ( ! current_user_can( 'read_post', $post->ID ) ) {
+				continue;
+			}
+
 			// Get the post date (use modified if available, otherwise published)
 			$post_date = ! empty( $post->post_modified ) ? $post->post_modified : $post->post_date;
 
@@ -1871,6 +1940,7 @@ function fbps_ajax_search_shortcode() {
 			'timeout'     => __( 'The search timed out before it could examine any posts. Try fewer post types.', 'find-blocks-patterns-shortcodes' ),
 			'empty_input'   => __( 'Shortcode name is required', 'find-blocks-patterns-shortcodes' ),
 			'invalid_input' => __( 'Invalid shortcode name format', 'find-blocks-patterns-shortcodes' ),
+			'invalid_post_type' => __( 'Select at least one post type from the list.', 'find-blocks-patterns-shortcodes' ),
 		];
 
 		$message = isset( $error_messages[ $e->getMessage() ] ) ? $error_messages[ $e->getMessage() ] : __( 'An error occurred', 'find-blocks-patterns-shortcodes' );
