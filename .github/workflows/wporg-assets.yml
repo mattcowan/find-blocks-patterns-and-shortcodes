@@ -8,6 +8,12 @@
 #
 # Runs automatically when readme.txt or .wordpress-org/** change on main, or
 # manually via Actions → "WP.org Readme/Assets Sync" → Run workflow.
+#
+# Skips the sync while the readme's "Stable tag" has no matching tag in SVN.
+# A feature PR bumps the Stable tag and adds a changelog line for a version
+# that is not released yet; without this check, merging it published that
+# readme to wp.org trunk before the release existed. The release deploy
+# workflow syncs the readme when the version ships.
 name: WP.org Readme/Assets Sync
 
 on:
@@ -24,7 +30,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: 10up/action-wordpress-plugin-asset-update@stable
+      # 200: the tag is released, so sync. 404: not released yet, so skip
+      # with a notice. Anything else fails the job, so an SVN outage does not
+      # look like a skip.
+      - name: Check that the Stable tag is released
+        id: stable
+        run: |
+          tag=$(sed -n 's/^Stable tag:[[:space:]]*//p' readme.txt | tr -d '\r[:space:]')
+          if [ -z "$tag" ]; then
+            echo "::error::readme.txt has no Stable tag line."
+            exit 1
+          fi
+          if [ "$tag" = "trunk" ]; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://plugins.svn.wordpress.org/find-blocks-patterns-shortcodes/tags/${tag}/")
+          case "$code" in
+            200)
+              echo "released=true" >> "$GITHUB_OUTPUT" ;;
+            404)
+              echo "::notice::Stable tag ${tag} is not in SVN yet. Skipping the sync; the release deploy syncs the readme."
+              echo "released=false" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::SVN returned HTTP ${code} for tags/${tag}/."
+              exit 1 ;;
+          esac
+      - if: steps.stable.outputs.released == 'true'
+        uses: 10up/action-wordpress-plugin-asset-update@stable
         env:
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
